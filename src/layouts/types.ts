@@ -2,7 +2,7 @@
 export const STRIDE = 5;
 
 export type Dim = 2 | 3 | 4 | 5;
-export type Family = 'rectangular' | 'angular' | 'hexagonal' | 'spiral' | 'sieve';
+export type Family = 'rectangular' | 'angular' | 'hexagonal' | 'spiral' | 'sieve' | 'walk';
 export type Params = Record<string, number>;
 
 export interface ParamDef {
@@ -12,6 +12,15 @@ export interface ParamDef {
   max: number;
   step: number;
   value: number;
+  /** How the value reads beside the slider, where a plain number will not do: "120°". */
+  show?(value: number, p: Params): string;
+  /**
+   * A finer setting of the slider above it. It is drawn close beneath that
+   * one with no readout of its own, so the one above shows what the two add up to.
+   */
+  under?: boolean;
+  /** Keep the viewer's setting when the count of numbers changes, instead of going back to `value`. */
+  sticky?: boolean;
 }
 
 /**
@@ -60,6 +69,12 @@ export interface Layout {
   lattice?(count: number, p: Params): Lattice;
   /** Draw the edges of the box the numbers sit in. */
   frame: boolean;
+  /**
+   * The arrangement is a path trodden from prime to prime, and the path is the
+   * picture: the line from each prime to the next comes on with it, and
+   * numbers may share a place where the path crosses itself.
+   */
+  path?: boolean;
   /** One or two plain sentences on what the viewer is looking at. */
   caption(p: Params): string;
   /** The sliders this arrangement offers, with ranges and defaults that suit `count` numbers. */

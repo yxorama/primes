@@ -10,6 +10,7 @@ import { squareSpiral } from './squareSpiral';
 import { torus } from './torus';
 import { triangle } from './triangle';
 import { tube } from './tube';
+import { walk2, walk3, walk4 } from './walk';
 import type { Dim, Layout } from './types';
 
 export * from './types';
@@ -22,15 +23,18 @@ export const layouts: Layout[] = [
   triangle,
   hexSpiral,
   roundSpiral,
+  walk2,
   cube,
   cubeSpiral,
   cone,
   tube,
   box3,
+  walk3,
   hypercube,
   hypercubeSpiral,
   torus,
   box4,
+  walk4,
   fiveCube,
   box5,
 ];

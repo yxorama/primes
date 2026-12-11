@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { fit, layoutById, layouts, relativeIn, type Layout, type Params } from '../src/layouts';
 import { boxCells } from '../src/layouts/box';
 import { tidySide } from '../src/layouts/grid';
-import { sieve } from '../src/primes';
+import { fineDegrees, kindOf } from '../src/layouts/walk';
+import { listPrimes, sieve } from '../src/primes';
 
 function place(layout: Layout, count: number, overrides: Params = {}): Float32Array {
   const params: Params = {};
@@ -37,7 +38,8 @@ describe('every arrangement', () => {
       for (let k = layout.dim; k < 5; k++) expect(half[k]).toBe(0);
     });
 
-    it(`${layout.id}: gives every number its own place`, () => {
+    // A walk may cross its own path, and where it does, two numbers share a place.
+    it.skipIf(layout.path)(`${layout.id}: gives every number its own place`, () => {
       const count = 3000;
       const out = place(layout, count);
       const seen = new Set<string>();
@@ -281,6 +283,165 @@ describe('sieve box', () => {
   });
 });
 
+describe('prime walk', () => {
+  const flat = layoutById('walk')!;
+  const plain = { fine: 0, stretch: 1 };
+  const step = (out: Float32Array, from: number, to: number) =>
+    at(out, to).map((c, k) => c - at(out, from)[k]);
+  const bearing = (degrees: number) => [
+    Math.sin((degrees * Math.PI) / 180),
+    Math.cos((degrees * Math.PI) / 180),
+  ];
+  const near = (got: number[], want: number[], digits = 4) =>
+    want.forEach((w, k) => expect(got[k]).toBeCloseTo(w, digits));
+
+  it('steps from prime to prime, turning by the angle for every gap of 2', () => {
+    const out = place(flat, 100, { ...plain, turn: 30 });
+    expect(at(out, 0)).toEqual(at(out, 1));
+    // The film's walk: 2 to 3 is a gap of 1, a turn of 15°; 3 to 5 a gap of 2, a turn of 30°.
+    near(step(out, 1, 2), bearing(30));
+    near(step(out, 2, 3), bearing(45));
+    near(step(out, 3, 5), bearing(75));
+    near(step(out, 5, 7), bearing(105));
+    near(step(out, 7, 11), bearing(165));
+  });
+
+  it('spreads the numbers between two primes along the step that joins them', () => {
+    const out = place(flat, 100, { ...plain, turn: 30 });
+    near(step(out, 3, 4), step(out, 4, 5));
+    for (let n = 24; n < 29; n++) near(step(out, n, n + 1), step(out, 23, 29).map((c) => c / 6));
+    // The last numbers are on their way to the first prime past them: 101.
+    near(step(out, 97, 99), bearing(30 * 50.5).map((c) => c / 2));
+  });
+
+  it('takes steps of length 1 in every dimension', () => {
+    const primes = listPrimes(sieve(3000));
+    for (const id of ['walk', 'walk-4']) {
+      const out = place(layoutById(id)!, 3000);
+      for (let k = 1; k < primes.length; k++) {
+        expect(Math.hypot(...step(out, primes[k - 1], primes[k]))).toBeCloseTo(1, 3);
+      }
+    }
+  });
+
+  it('opens a road at every multiple of 24° and nowhere else among whole degrees', () => {
+    const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+    for (let turn = 0; turn <= 180; turn++) {
+      // Add up the headings of every remainder a prime can have. What is left is the way made per step.
+      const m = 720 / gcd(turn, 720);
+      let east = 0;
+      let north = 0;
+      for (let r = 1; r <= m; r++) {
+        if (gcd(r, m) !== 1) continue;
+        east += Math.sin((turn * r * Math.PI) / 360);
+        north += Math.cos((turn * r * Math.PI) / 360);
+      }
+      const way = Math.hypot(east, north);
+      expect(kindOf(turn, 0)).toBe(way > 1e-6 ? 'road' : 'tangle');
+      expect(way > 1e-6).toBe(turn % 24 === 0);
+      // A road runs straight up or down the picture, never across it.
+      expect(Math.abs(east)).toBeLessThan(1e-6);
+    }
+    expect(kindOf(120, -20)).toBe('ring');
+    expect(kindOf(90, -20)).toBe('tangle');
+  });
+
+  it('runs straight at 120° and never comes back across the line it set out on', () => {
+    const count = 100_000;
+    const out = place(flat, count, { ...plain, turn: 120 });
+    const primes = listPrimes(sieve(count));
+    const start = at(out, 3);
+    let leads = 0;
+    for (let k = 2; k < primes.length; k++) {
+      const [east, north] = step(out, primes[k - 1], primes[k]);
+      // Two headings only: up and to the right for 6k + 1, up and to the left for 6k − 1.
+      expect(north).toBeCloseTo(0.5, 2);
+      expect(Math.sign(east)).toBe(primes[k] % 6 === 1 ? 1 : -1);
+      leads += primes[k] % 6 === 1 ? -1 : 1;
+      expect(leads).toBeGreaterThanOrEqual(0);
+      expect(at(out, primes[k])[0]).toBeLessThanOrEqual(start[0] + 0.01);
+    }
+    expect(at(out, primes[primes.length - 1])[1] - start[1]).toBeCloseTo((primes.length - 2) / 2, 0);
+  });
+
+  it('curls into a ring a touch off 120°', () => {
+    const count = 100_000;
+    const road = place(flat, count, { ...plain, turn: 120 });
+    const ring = place(flat, count, { ...plain, turn: 120, fine: -20 });
+    expect(fit(ring, count).scale).toBeGreaterThan(5 * fit(road, count).scale);
+    expect(fineDegrees(-20)).toBeCloseTo(-0.04, 10);
+    expect(fineDegrees(3)).toBeCloseTo(0.0009, 10);
+    expect(fineDegrees(100)).toBe(1);
+    expect(fineDegrees(0)).toBe(0);
+  });
+
+  it('keeps to a square grid at 90°', () => {
+    const out = place(flat, 5000, { ...plain, turn: 90 });
+    for (const p of listPrimes(sieve(5000))) {
+      for (const c of step(out, 2, p).slice(0, 2)) {
+        expect(c / Math.SQRT1_2).toBeCloseTo(Math.round(c / Math.SQRT1_2), 3);
+      }
+    }
+  });
+
+  it('stretches sideways only', () => {
+    const out = place(flat, 2000, { ...plain, turn: 120 });
+    const wide = place(flat, 2000, { ...plain, turn: 120, stretch: 50 });
+    for (let n = 0; n < 2000; n += 37) {
+      expect(at(wide, n)[0]).toBeCloseTo(at(out, n)[0] * 50, 2);
+      expect(at(wide, n)[1]).toBeCloseTo(at(out, n)[1], 3);
+    }
+  });
+
+  it('in 3D is the flat walk seen from above, climbing evenly', () => {
+    const count = 5000;
+    const out = place(flat, count, { ...plain, turn: 90 });
+    const tall = place(layoutById('walk-3')!, count, { turn: 90, fine: 0, climb: 20 });
+    const primes = listPrimes(sieve(count));
+    for (const p of primes) {
+      expect(at(tall, p)[0]).toBeCloseTo(at(out, p)[0], 3);
+      expect(at(tall, p)[2]).toBeCloseTo(0 - at(out, p)[1], 3);
+    }
+    const rise = at(tall, 3)[1] - at(tall, 2)[1];
+    expect(rise).toBeGreaterThan(0);
+    for (let k = 1; k < primes.length; k++) {
+      expect(at(tall, primes[k])[1] - at(tall, primes[k - 1])[1]).toBeCloseTo(rise, 3);
+    }
+    // Twice as tall as it is wide on the ground, whatever the size of the walk.
+    let width = 0;
+    for (const axis of [0, 2]) {
+      const along = Array.from({ length: count }, (_, n) => at(tall, n)[axis]);
+      width = Math.max(width, Math.max(...along) - Math.min(...along));
+    }
+    expect(at(tall, count - 1)[1] / width).toBeCloseTo(2, 2);
+  });
+
+  it('in 4D is two flat walks at once, one in each plane', () => {
+    const count = 3000;
+    const first = place(flat, count, { ...plain, turn: 120, fine: -20 });
+    const second = place(flat, count, { ...plain, turn: 90 });
+    const both = place(layoutById('walk-4')!, count, { turn: 120, fine: -20, turn2: 90, fine2: 0 });
+    for (let n = 0; n < count; n += 7) {
+      const [x, y, z, w] = at(both, n).map((c) => c * Math.SQRT2);
+      near([x, y], at(first, n).slice(0, 2), 3);
+      near([z, w], at(second, n).slice(0, 2), 3);
+    }
+  });
+
+  it('says what each turn makes of it', () => {
+    const says = (id: string, p: Params) => layoutById(id)!.caption(p);
+    expect(says('walk', { turn: 120, fine: 0, stretch: 1 })).toContain('zigzag road');
+    expect(says('walk', { turn: 120, fine: -20, stretch: 1 })).toContain('119.96°');
+    expect(says('walk', { turn: 120, fine: -3, stretch: 1 })).toContain('119.9991°');
+    expect(says('walk', { turn: 72, fine: 0, stretch: 1 })).toContain('dividing by 10. The 4 headings');
+    expect(says('walk', { turn: 30, fine: 0, stretch: 1 })).toContain('tangle');
+    expect(says('walk-3', { turn: 120, fine: -20, climb: 15 })).toContain('spring');
+    expect(says('walk-4', { turn: 120, fine: -20, turn2: 120, fine2: -45 })).toContain('doughnut');
+    expect(says('walk-4', { turn: 45, fine: 0, turn2: 135, fine2: 0 })).toContain('hypercube');
+    expect(says('walk-4', { turn: 90, fine: 0, turn2: 90, fine2: 0 })).toContain('tilted');
+  });
+});
+
 describe('changing dimension', () => {
   const go = (id: string, dim: 2 | 3 | 4 | 5) => relativeIn(layoutById(id)!, dim).id;
 
@@ -301,6 +462,10 @@ describe('changing dimension', () => {
     expect(go('hypercube-spiral', 3)).toBe('cube-spiral');
     expect(go('hypercube-spiral', 2)).toBe('square-spiral');
     expect(go('hypercube-spiral', 5)).toBe('five-cube');
+    expect(go('walk', 3)).toBe('walk-3');
+    expect(go('walk', 4)).toBe('walk-4');
+    expect(go('walk-4', 2)).toBe('walk');
+    expect(go('walk-3', 5)).toBe('five-cube');
   });
 
   it('always lands somewhere', () => {

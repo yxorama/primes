@@ -75,10 +75,11 @@ describe('the length of all the lines', () => {
 describe('lines between primes side by side', () => {
   const withNeighbours = layouts.filter((layout) => layout.reach !== null);
 
-  it('covers every arrangement but the sieve boxes', () => {
+  it('covers every arrangement but the sieve boxes and the walks', () => {
     expect(withNeighbours.length).toBeGreaterThan(0);
     for (const layout of layouts) {
-      expect(layout.reach === null, layout.id).toBe(layout.id.startsWith('box-'));
+      // A walk has its own line, from each prime to the next.
+      expect(layout.reach === null, layout.id).toBe(layout.id.startsWith('box-') || layout.path === true);
     }
   });
 

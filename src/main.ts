@@ -30,6 +30,12 @@ const FLY_SECONDS = 1.6;
 const FIELD_OF_VIEW = 38;
 /** How strongly the non-primes show, by dimension. Deeper clouds overlap more, so they get less. */
 const OTHERS: Record<Dim, number> = { 2: 0.2, 3: 0.1, 4: 0.055, 5: 0.045 };
+/**
+ * On a walk the non-primes sit along the steps, so the longer the walk, the
+ * more of them crowd into each pixel of path, until they wash it out and slow
+ * the drawing. Past this many numbers they fade fast: to a ninth at three times as many, gone at ten.
+ */
+const PATH_OTHERS = 100_000;
 const CALM = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const GROUND = new THREE.Color('#091430');
@@ -89,6 +95,8 @@ let paramDefs: ParamDef[] = [];
 let dots = true;
 let others = true;
 let lines = false;
+/** The lines were switched on for a walk, whose path is its picture, and go off again on leaving it. */
+let linesLent = false;
 /** What the lines show: the richest rows, primes side by side, each prime to the next, or every number in order. */
 let join: Join = 'rows';
 /** How many of the richest rows are picked out. */
@@ -255,12 +263,16 @@ function relink(how: 'now' | 'swap' | 'rest'): void {
   else linksWaiting = links;
 }
 
-/** Give the arrangement its sliders, keeping any value the last arrangement shared with it. */
-function adopt(next: Layout, keep: Params): void {
+/**
+ * Give the arrangement its sliders, keeping any value the last arrangement
+ * shared with it. With `settled`, only the sliders whose setting does not
+ * depend on how many numbers there are keep theirs.
+ */
+function adopt(next: Layout, keep: Params, settled = false): void {
   paramDefs = next.params(count);
   const fresh: Params = {};
   for (const def of paramDefs) {
-    const kept = keep[def.key];
+    const kept = settled && !def.sticky ? undefined : keep[def.key];
     fresh[def.key] =
       kept !== undefined && kept >= def.min && kept <= def.max ? Math.round(kept) : def.value;
   }
@@ -501,7 +513,7 @@ const panel = new Panel(panelRoot, {
   count(next) {
     if (next === count) return;
     count = next;
-    adopt(layout, {});
+    adopt(layout, params, true);
     place('snap');
     refresh();
   },
@@ -522,6 +534,7 @@ const panel = new Panel(panelRoot, {
   },
   lines(on) {
     lines = on;
+    linesLent = false;
     if (on) relink('now');
     drop();
     refresh();
@@ -546,6 +559,13 @@ function choose(next: Layout): void {
   const was = layout;
   layout = next;
   adopt(next, params);
+  // A walk's path is its picture, so its line comes on with it, and goes off
+  // again afterwards unless the viewer has touched the switch meanwhile.
+  if (next.path && !lines) {
+    lines = linesLent = true;
+  } else if (!next.path && linesLent) {
+    lines = linesLent = false;
+  }
   place('morph');
   setHandling(next.dim);
   if (was.dim !== next.dim) goHome(next.dim);
@@ -571,6 +591,7 @@ function refresh(): void {
   for (const def of paramDefs) query.set(def.key, String(params[def.key]));
   if (!dots) query.set('dots', 'off');
   if (lines) query.set('lines', join);
+  else if (layout.path) query.set('lines', 'off');
   if (lines && join === 'rows' && rowsShown !== ROWS_AT_FIRST) query.set('rows', String(rowsShown));
   history.replaceState(null, '', `#${layout.id}?${query}`);
 }
@@ -589,9 +610,12 @@ function readAddress(): void {
   adopt(layout, kept);
   dots = asked.get('dots') !== 'off';
   const asksLines = asked.get('lines');
-  lines =
+  const named =
     asksLines === 'rows' || asksLines === 'near' || asksLines === 'next' || asksLines === 'all';
-  if (lines) join = asksLines as Join;
+  // A walk shows its path unless the address says not to.
+  lines = named || (layout.path === true && asksLines !== 'off');
+  linesLent = false;
+  if (named) join = asksLines as Join;
   const asksRows = Number(asked.get('rows'));
   rowsShown = (ROW_STOPS as readonly number[]).includes(asksRows) ? asksRows : ROWS_AT_FIRST;
 }
@@ -639,7 +663,8 @@ function tick(time: number = performance.now()): void {
   cloud.uniforms.uShrink.value = dotScale;
   frame.update(eased);
 
-  const othersGoal = others ? OTHERS[layout.dim] : 0;
+  const crowding = layout.path ? Math.min(1, PATH_OTHERS / count) ** 2 : 1;
+  const othersGoal = others ? OTHERS[layout.dim] * crowding : 0;
   othersNow += (othersGoal - othersNow) * (1 - Math.exp(-6 * dt));
   cloud.uniforms.uOthers.value = othersNow;
   dotsNow += ((dots ? 1 : 0) - dotsNow) * (1 - Math.exp(-8 * dt));

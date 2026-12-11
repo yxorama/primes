@@ -26,7 +26,8 @@ describe('the grid each arrangement gives', () => {
     it(`${layout.id}: one cell per number, or none where there are no straight rows`, () => {
       const count = 4000;
       const lattice = latticeOf(layout, count);
-      const none = ['round-spiral', 'cone'].includes(layout.id) || layout.id.startsWith('box-');
+      const none =
+        ['round-spiral', 'cone'].includes(layout.id) || layout.id.startsWith('box-') || layout.path === true;
       expect(lattice === null).toBe(none);
       if (lattice?.kind !== 'cells') return;
       expect(lattice.cells).toHaveLength(count * lattice.axes);

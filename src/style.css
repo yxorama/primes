@@ -241,6 +241,27 @@ noscript {
   color: var(--paper-2);
 }
 
+/* A finer slider for the one above it: drawn close beneath, with no readout of its own. */
+.slider.under {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 0.7rem;
+  margin-top: -0.8rem;
+}
+
+.slider.under .slider-name {
+  color: var(--paper-3);
+  font-size: 0.85rem;
+}
+
+.slider.under output {
+  display: none;
+}
+
+.slider.under input {
+  grid-column: 2;
+}
+
 .slider input {
   grid-column: 1 / -1;
 }
@@ -464,6 +485,10 @@ input[type='range']:focus-visible {
   .sliders,
   .param-sliders {
     gap: 0.5rem;
+  }
+
+  .slider.under {
+    margin-top: -0.5rem;
   }
 }
 

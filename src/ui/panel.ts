@@ -94,6 +94,11 @@ function slider(name: string): {
   return { root, input, value, title };
 }
 
+/** A slider's value as it reads beside it. */
+function read(def: ParamDef, params: Params): string {
+  return def.show ? def.show(params[def.key], params) : formatNumber(params[def.key]);
+}
+
 function toggle(text: string, onChange: (on: boolean) => void): {
   root: HTMLLabelElement;
   input: HTMLInputElement;
@@ -222,24 +227,27 @@ export class Panel {
     if (this.paramKey !== paramKey) {
       this.paramKey = paramKey;
       this.paramSliders.replaceChildren(
-        ...state.paramDefs.map((def) => {
+        ...state.paramDefs.map((def, at) => {
           const s = slider(def.label);
+          if (def.under) {
+            s.root.classList.add('under');
+            s.input.setAttribute('aria-label', `${state.paramDefs[at - 1]?.label ?? ''}, fine tuning`);
+          }
           s.input.min = String(def.min);
           s.input.max = String(def.max);
           s.input.step = String(def.step);
           s.input.dataset.key = def.key;
-          s.input.addEventListener('input', () => {
-            s.value.textContent = formatNumber(Number(s.input.value));
-            this.events.param(def.key, Number(s.input.value));
-          });
+          // The owner of the page hears of the change and draws every readout afresh.
+          s.input.addEventListener('input', () => this.events.param(def.key, Number(s.input.value)));
           return s.root;
         }),
       );
     }
     for (const range of this.paramSliders.querySelectorAll('input')) {
-      const current = state.params[range.dataset.key!];
+      const def = state.paramDefs.find((d) => d.key === range.dataset.key)!;
+      const current = state.params[def.key];
       if (Number(range.value) !== current) range.value = String(current);
-      range.parentElement!.querySelector('output')!.textContent = formatNumber(current);
+      range.parentElement!.querySelector('output')!.textContent = read(def, state.params);
     }
 
     this.dots.input.checked = state.dots;
