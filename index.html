@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#091430" />
+    <title>Primes</title>
+    <meta
+      name="description"
+      content="The prime numbers as shapes you can turn, in two, three, four and five dimensions."
+    />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Every whole number as a dot, with the primes lit"></canvas>
+    <div class="vignette"></div>
+    <aside id="panel" aria-label="Controls"></aside>
+    <div id="ring" hidden></div>
+    <div id="readout" role="status" hidden></div>
+    <div id="meter" hidden></div>
+    <noscript>This piece draws the prime numbers in your browser and needs JavaScript to run.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
